@@ -1,0 +1,44 @@
+name: TVBox Upstream Sync
+
+on:
+  schedule:
+    - cron: "40 6 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tvbox-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.TVBOX_TOKEN }}
+
+      - name: Save our files
+        run: |
+          mkdir -p /tmp/keep/workflows
+          cp -f .github/workflows/*.yml /tmp/keep/workflows/ 2>/dev/null || true
+          cp -f qzh.json /tmp/keep/qzh.json 2>/dev/null || true
+
+      - name: Reset to upstream
+        run: |
+          git remote add upstream https://github.com/qist/tvbox.git
+          git fetch upstream master --depth=1
+          git checkout -B master FETCH_HEAD
+
+      - name: Restore ours and refresh qzh
+        run: |
+          mkdir -p .github/workflows
+          cp -f /tmp/keep/workflows/*.yml .github/workflows/
+          if [ -f jsm.json ]; then cp -f jsm.json qzh.json; elif [ -f /tmp/keep/qzh.json ]; then cp -f /tmp/keep/qzh.json qzh.json; fi
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" commit -m "同步上游 + qzh $(date +%Y%m%d%H%M)" || echo "no changes"
+          git push -f origin master
